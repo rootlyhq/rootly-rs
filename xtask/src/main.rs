@@ -62,6 +62,18 @@ fn strip_error_responses(spec: &mut serde_json::Value) {
             for code in error_codes {
                 responses.remove(&code);
             }
+
+            // Same panic when success responses mix a typed body with an
+            // empty one (e.g. 200 + 204). Keep the typed responses; the
+            // bodyless status then surfaces as `Error::UnexpectedResponse`.
+            let has_body = |r: &serde_json::Value| {
+                r.get("content")
+                    .and_then(|c| c.as_object())
+                    .is_some_and(|c| !c.is_empty())
+            };
+            if responses.values().any(has_body) {
+                responses.retain(|_, r| has_body(r));
+            }
         }
     }
 }
@@ -210,11 +222,10 @@ fn main() {
     settings.with_interface(progenitor::InterfaceStyle::Builder);
     settings.with_tag(progenitor::TagStyle::Merged);
 
-    let mut generator = progenitor::Generator::new(&settings);
+    let generator = progenitor::Generator::build(&settings, &spec)
+        .expect("failed to build generator from spec");
 
-    let tokens = generator
-        .generate_tokens(&spec)
-        .expect("failed to generate tokens from spec");
+    let tokens = generator.generate_sdk().into_stream();
 
     let ast = syn::parse2(tokens).expect("failed to parse generated tokens");
     let code = prettyplease::unparse(&ast);
