@@ -628,6 +628,8 @@ pub mod types {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by_user_id: ::std::option::Option<i64>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub destination_incident_role_id: ::std::option::Option<::uuid::Uuid>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub destination_kind: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub destination_slack_channel_id: ::std::option::Option<::std::string::String>,
@@ -3208,6 +3210,9 @@ pub mod types {
     ///`AlertGroup`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AlertGroup {
+        ///Which alerts the rule applies to: every destination (`all_targets`), every destination of one kind (`all_services`, `all_teams`, `all_eps`, `all_functionalities`), or only the destinations in `targets` (`custom`).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub alert_routes_type: ::std::option::Option<::std::string::String>,
         ///This field is deprecated. Please use the `conditions` field instead, `attributes` will be removed in the future.
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub attributes: ::std::vec::Vec<AlertGroupAttributesItem>,
@@ -3241,6 +3246,7 @@ pub mod types {
         ///The slug of the alert group
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub slug: ::std::option::Option<::std::string::String>,
+        ///The destinations the rule applies to when `alert_routes_type` is `custom`. Empty otherwise.
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub targets: ::std::vec::Vec<AlertGroupTargetsItem>,
         ///Time window for the alert grouping
@@ -4023,6 +4029,11 @@ pub mod types {
     pub struct AlertTriggerParams {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub alert_condition: ::std::option::Option<::std::string::String>,
+        ///Requires alert grouping on alert creation and on-call seats. Ignored otherwise.
+        #[serde(default = "defaults::alert_trigger_params_alert_condition_group_status")]
+        pub alert_condition_group_status: ::std::string::String,
+        #[serde(default)]
+        pub alert_condition_group_status_use_regexp: bool,
         #[serde(default = "defaults::alert_trigger_params_alert_condition_label")]
         pub alert_condition_label: ::std::string::String,
         #[serde(default)]
@@ -4047,6 +4058,9 @@ pub mod types {
         pub alert_field_conditions: ::std::vec::Vec<
             AlertTriggerParamsAlertFieldConditionsItem,
         >,
+        ///Grouping states the alert must match. `ungrouped` is shown as standalone in the workflow editor.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub alert_group_statuses: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub alert_labels: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
@@ -4234,6 +4248,9 @@ pub mod types {
         ///Whether to attach the alert source's owning teams to its alerts. Attached teams are not paged.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub attach_owner_groups_to_alerts: ::std::option::Option<bool>,
+        ///CloudWatch sources only. Set this to false to keep alerts open when the alarm returns to OK; OK and repeat ALARM notifications are then recorded on the open alert. Null uses the default, which resolves the alert. Ignored for other source types.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub auto_resolve: ::std::option::Option<bool>,
         ///Date of creation
         pub created_at: ::std::string::String,
         ///Toggle alert deduplication using deduplication key. If enabled, deduplication_key_kind and deduplication_key_path are required.
@@ -4279,11 +4296,17 @@ pub mod types {
         >,
         ///The status of the alert source
         pub status: ::std::string::String,
+        ///What to do with a resolve when no open alert has the same deduplication key. hold keeps it for up to 5 minutes so a trigger that arrives later is resolved; drop ignores it. Only applies when deduplicate_alerts_by_key is enabled.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub unmatched_resolve_behavior: ::std::option::Option<::std::string::String>,
         ///Date of last update
         pub updated_at: ::std::string::String,
-        ///The webhook URL generated for non-email alert sources
+        ///The webhook URL generated for non-email alert sources. When on-call is enabled, it ends in a `/notify/<TYPE>/<ID>` placeholder that must be replaced before use; use `webhook_endpoint_base` for the URL without the placeholder.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub webhook_endpoint: ::std::option::Option<::std::string::String>,
+        ///The webhook URL for non-email alert sources, without a notification target placeholder. Null for source types that have no incoming webhook endpoint. Requests must still send `secret` as the source's setup instructions describe; CloudWatch and AWS SNS sources take it as a `?secret=` query parameter. To route alerts to a specific target, append `/notify/<type>/<id>` with the type and ID of the service, team, or escalation policy to page.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub webhook_endpoint_base: ::std::option::Option<::std::string::String>,
     }
     impl AlertsSource {
         pub fn builder() -> builder::AlertsSource {
@@ -10451,6 +10474,8 @@ pub mod types {
         #[serde(default = "defaults::default_bool::<true>")]
         pub include_follow_ups: bool,
         #[serde(default = "defaults::default_bool::<true>")]
+        pub include_overview: bool,
+        #[serde(default = "defaults::default_bool::<true>")]
         pub include_timeline: bool,
         #[serde(default = "defaults::default_bool::<true>")]
         pub mark_post_mortem_as_published: bool,
@@ -16254,6 +16279,12 @@ pub mod types {
         pub content: ::std::option::Option<::std::string::String>,
         ///Date of creation
         pub created_at: ::std::string::String,
+        ///ID of the incident the retrospective belongs to
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub incident_id: ::std::option::Option<::std::string::String>,
+        ///Whether this is the incident's primary retrospective. An incident has one primary retrospective and can have additional retrospective documents. Read-only
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub is_primary: ::std::option::Option<bool>,
         ///Date of mitigation
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub mitigated_at: ::std::option::Option<::std::string::String>,
@@ -17575,7 +17606,7 @@ pub mod types {
         ///JSON path when field is payload.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub key: ::std::option::Option<::std::string::String>,
-        ///The condition's property_field_condition_type.
+        ///The condition's property_field_condition_type. does_not_contain (text fields) matches when no listed value appears.
         pub operator: ::std::string::String,
         pub values: ::std::vec::Vec<::std::string::String>,
     }
@@ -17629,7 +17660,7 @@ pub mod types {
         ///JSON path when field is payload.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub key: ::std::option::Option<::std::string::String>,
-        ///The condition's property_field_condition_type.
+        ///The condition's property_field_condition_type. does_not_contain (text fields) matches when no listed value appears.
         pub operator: ::std::string::String,
         pub values: ::std::vec::Vec<::std::string::String>,
     }
@@ -17696,7 +17727,7 @@ pub mod types {
         ///JSON path when field is payload.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub key: ::std::option::Option<::std::string::String>,
-        ///The condition's property_field_condition_type.
+        ///The condition's property_field_condition_type. does_not_contain (text fields) matches when no listed value appears.
         pub operator: ::std::string::String,
         pub values: ::std::vec::Vec<::std::string::String>,
     }
@@ -17764,7 +17795,7 @@ pub mod types {
         ///JSON path when field is payload.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub key: ::std::option::Option<::std::string::String>,
-        ///The condition's property_field_condition_type.
+        ///The condition's property_field_condition_type. does_not_contain (text fields) matches when no listed value appears.
         pub operator: ::std::string::String,
         pub values: ::std::vec::Vec<::std::string::String>,
     }
@@ -19512,6 +19543,9 @@ pub mod types {
         ///Ignored on write.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by_user_id: ::std::option::Option<i64>,
+        ///Incident role to DM when destination_slack_target is direct_message_role. Accepts the role ID, slug or name. Required for direct_message_role and cleared for every other target.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub destination_incident_role_id: ::std::option::Option<::std::string::String>,
         ///slack_channel requires destination_slack_channel_id. incident_timeline is only valid for event automations triggered by incident events. Defaults to none when omitted, or slack_channel when destination_slack_channel_id is provided.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub destination_kind: ::std::option::Option<::std::string::String>,
@@ -19521,7 +19555,7 @@ pub mod types {
         ///Ignored on write.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub destination_slack_channel_name: ::std::option::Option<::std::string::String>,
-        ///Slack output destination. trigger_thread requires a Slack trigger; incident_channel requires an incident or alert trigger. When matching trigger context is unavailable, or the automation owner may not post in the resolved channel, output falls back to destination_slack_channel_id. Ignored and stored as channel unless destination_kind is slack_channel.
+        ///Slack output destination. trigger_thread and direct_message_asker require a Slack trigger; incident_channel, incident_thread and direct_message_role require an incident or alert trigger. direct_message_asker DMs the Slack user whose message, reaction or mention started the run. direct_message_role DMs the first person assigned destination_incident_role_id on the incident; when no one holds it, output posts in a thread in the incident's Slack channel. When matching trigger context is unavailable, or the automation owner may not post in the resolved channel, output falls back to destination_slack_channel_id. Ignored and stored as channel unless destination_kind is slack_channel.
         #[serde(
             default = "defaults::new_ai_automation_data_attributes_destination_slack_target"
         )]
@@ -20246,6 +20280,9 @@ pub mod types {
     ///`NewAlertGroupDataAttributes`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
         pub struct NewAlertGroupDataAttributes {
+        ///Which alerts the rule applies to. `all_targets` applies it to alerts for any service, team, escalation policy or functionality. `all_services`, `all_teams`, `all_eps` (escalation policies) and `all_functionalities` apply it to alerts for any destination of that kind. `custom` applies it only to the destinations in `targets`. Any value other than `custom` removes the rule's targets, and is only accepted once global alert grouping is enabled for the organization. Left out, the rule keeps its current value; a rule that never had one set is `custom` when it has targets and `all_targets` when it has none.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub alert_routes_type: ::std::option::Option<::std::string::String>,
         ///This field is deprecated. Please use the `conditions` field instead, `attributes` will be removed in the future.
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub attributes: ::std::vec::Vec<NewAlertGroupDataAttributesAttributesItem>,
@@ -20278,6 +20315,7 @@ pub mod types {
         ///Deprecated. `slug` is derived from `name`; any submitted value is ignored. This property will be removed from the request schema in a future version.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub slug: ::std::option::Option<::std::string::String>,
+        ///The destinations the rule applies to when `alert_routes_type` is `custom`. A destination listed more than once is stored once. Leaving it out or empty, with `alert_routes_type` also left out, applies the rule to every service, team, escalation policy and functionality.
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub targets: ::std::vec::Vec<NewAlertGroupDataAttributesTargetsItem>,
         ///The length of time an Alert Group should stay open and accept new alerts
@@ -20898,6 +20936,9 @@ pub mod types {
         ///Whether to attach the alert source's owning teams to its alerts. Attached teams are not paged.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub attach_owner_groups_to_alerts: ::std::option::Option<bool>,
+        ///CloudWatch sources only. Set this to false to keep alerts open when the alarm returns to OK; OK and repeat ALARM notifications are then recorded on the open alert. Null uses the default, which resolves the alert. Ignored for other source types.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub auto_resolve: ::std::option::Option<bool>,
         ///Toggle alert deduplication using deduplication key. If enabled, deduplication_key_kind and deduplication_key_path are required.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub deduplicate_alerts_by_key: ::std::option::Option<bool>,
@@ -20934,6 +20975,9 @@ pub mod types {
         pub sourceable_attributes: ::std::option::Option<
             NewAlertsSourceDataAttributesSourceableAttributes,
         >,
+        ///What to do with a resolve when no open alert has the same deduplication key. hold keeps it for up to 5 minutes so a trigger that arrives later is resolved; drop ignores it. Only applies when deduplicate_alerts_by_key is enabled.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub unmatched_resolve_behavior: ::std::option::Option<::std::string::String>,
     }
     impl NewAlertsSourceDataAttributes {
         pub fn builder() -> builder::NewAlertsSourceDataAttributes {
@@ -25285,10 +25329,15 @@ pub mod types {
     ///`NewOnCallRoleDataAttributes`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
         pub struct NewOnCallRoleDataAttributes {
+        ///AI Automations permissions. Manage includes run.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub ai_automations_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub ai_connectors_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub ai_investigations_permissions: ::std::vec::Vec<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub ai_skills_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub alert_fields_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
@@ -27588,6 +27637,9 @@ pub mod types {
         pub show_uptime_last_days: ::std::option::Option<
             NewStatusPageDataAttributesShowUptimeLastDays,
         >,
+        ///Show the uptime percentage next to each component's uptime graph. Has no effect when show_uptime is false
+        #[serde(default = "defaults::default_bool::<true>")]
+        pub show_uptime_percentage: bool,
         ///The URL slug of the status page. Generated from `title` when omitted or null. Must be unique within the team.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub slug: ::std::option::Option<NewStatusPageDataAttributesSlug>,
@@ -28707,6 +28759,9 @@ pub mod types {
         ///User sms number to which notification to be sent
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub user_sms_number_id: ::std::option::Option<::std::string::String>,
+        ///User phone number, opted in to WhatsApp, to which notification to be sent
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_whatsapp_number_id: ::std::option::Option<::std::string::String>,
     }
     impl NewUserNotificationRuleDataAttributes {
         pub fn builder() -> builder::NewUserNotificationRuleDataAttributes {
@@ -30865,10 +30920,15 @@ pub mod types {
     ///`OnCallRole`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct OnCallRole {
+        ///AI Automations permissions. Manage includes run.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub ai_automations_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub ai_connectors_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub ai_investigations_permissions: ::std::vec::Vec<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub ai_skills_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub alert_fields_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
@@ -37379,6 +37439,9 @@ pub mod types {
         ///Show uptime over x days
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub show_uptime_last_days: ::std::option::Option<StatusPageShowUptimeLastDays>,
+        ///Show the uptime percentage next to each component's uptime graph. Has no effect when show_uptime is false
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub show_uptime_percentage: ::std::option::Option<bool>,
         ///The URL slug of the status page
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub slug: ::std::option::Option<::std::string::String>,
@@ -38321,6 +38384,84 @@ pub mod types {
                 .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
         }
     }
+    ///`StatusPageSubscriber`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct StatusPageSubscriber {
+        ///Whether a page-wide subscriber is notified about every component on the page
+        pub all_components: bool,
+        ///The components and component groups the subscriber selected
+        pub components: ::std::vec::Vec<StatusPageSubscriberComponentsItem>,
+        ///When the subscriber subscribed
+        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        ///Email address of an email subscriber
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub email: ::std::option::Option<::std::string::String>,
+        ///The incident a per-incident subscriber follows, or null when the caller can't read that incident
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub incident_id: ::std::option::Option<::std::string::String>,
+        ///Phone number of an SMS subscriber, in E.164 format
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub phone: ::std::option::Option<::std::string::String>,
+        ///The status page the subscriber follows
+        pub status_page_id: ::std::string::String,
+        ///Whether the subscriber follows the whole status page or a single incident
+        pub subscription_type: ::std::string::String,
+        ///Date of last update
+        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        ///When the subscriber confirmed their email or phone number
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub verified_at: ::std::option::Option<
+            ::chrono::DateTime<::chrono::offset::Utc>,
+        >,
+    }
+    impl StatusPageSubscriber {
+        pub fn builder() -> builder::StatusPageSubscriber {
+            Default::default()
+        }
+    }
+    ///`StatusPageSubscriberComponentsItem`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct StatusPageSubscriberComponentsItem {
+        ///Unique ID of the component or component group
+        pub id: ::std::string::String,
+        ///Name of the component or component group
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub name: ::std::option::Option<::std::string::String>,
+        ///Whether the selection is a component or a component group
+        #[serde(rename = "type")]
+        pub type_: ::std::string::String,
+    }
+    impl StatusPageSubscriberComponentsItem {
+        pub fn builder() -> builder::StatusPageSubscriberComponentsItem {
+            Default::default()
+        }
+    }
+    ///`StatusPageSubscriberList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct StatusPageSubscriberList {
+        pub data: ::std::vec::Vec<StatusPageSubscriberListDataItem>,
+        pub links: Links,
+        pub meta: Meta,
+    }
+    impl StatusPageSubscriberList {
+        pub fn builder() -> builder::StatusPageSubscriberList {
+            Default::default()
+        }
+    }
+    ///`StatusPageSubscriberListDataItem`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct StatusPageSubscriberListDataItem {
+        pub attributes: StatusPageSubscriber,
+        ///Unique ID of the status page subscriber
+        pub id: ::std::string::String,
+        #[serde(rename = "type")]
+        pub type_: ::std::string::String,
+    }
+    impl StatusPageSubscriberListDataItem {
+        pub fn builder() -> builder::StatusPageSubscriberListDataItem {
+            Default::default()
+        }
+    }
     ///`StatusPageTeam`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct StatusPageTeam {
@@ -39061,6 +39202,9 @@ pub mod types {
         ///Ignored on write.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by_user_id: ::std::option::Option<i64>,
+        ///Incident role to DM when destination_slack_target is direct_message_role. Accepts the role ID, slug or name. Required for direct_message_role and cleared for every other target.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub destination_incident_role_id: ::std::option::Option<::std::string::String>,
         ///slack_channel requires destination_slack_channel_id. incident_timeline is only valid for event automations triggered by incident events.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub destination_kind: ::std::option::Option<::std::string::String>,
@@ -39070,7 +39214,7 @@ pub mod types {
         ///Ignored on write.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub destination_slack_channel_name: ::std::option::Option<::std::string::String>,
-        ///Slack output destination. trigger_thread requires a Slack trigger; incident_channel requires an incident or alert trigger. When matching trigger context is unavailable, or the automation owner may not post in the resolved channel, output falls back to destination_slack_channel_id. Ignored and stored as channel unless destination_kind is slack_channel.
+        ///Slack output destination. trigger_thread and direct_message_asker require a Slack trigger; incident_channel, incident_thread and direct_message_role require an incident or alert trigger. direct_message_asker DMs the Slack user whose message, reaction or mention started the run. direct_message_role DMs the first person assigned destination_incident_role_id on the incident; when no one holds it, output posts in a thread in the incident's Slack channel. When matching trigger context is unavailable, or the automation owner may not post in the resolved channel, output falls back to destination_slack_channel_id. Ignored and stored as channel unless destination_kind is slack_channel.
         #[serde(
             default = "defaults::update_ai_automation_data_attributes_destination_slack_target"
         )]
@@ -39145,6 +39289,7 @@ pub mod types {
                 consecutive_failures_count: Default::default(),
                 created_at: Default::default(),
                 created_by_user_id: Default::default(),
+                destination_incident_role_id: Default::default(),
                 destination_kind: Default::default(),
                 destination_slack_channel_id: Default::default(),
                 destination_slack_channel_name: Default::default(),
@@ -39988,6 +40133,9 @@ pub mod types {
     ///`UpdateAlertGroupDataAttributes`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
         pub struct UpdateAlertGroupDataAttributes {
+        ///Which alerts the rule applies to. `all_targets` applies it to alerts for any service, team, escalation policy or functionality. `all_services`, `all_teams`, `all_eps` (escalation policies) and `all_functionalities` apply it to alerts for any destination of that kind. `custom` applies it only to the destinations in `targets`. Any value other than `custom` removes the rule's targets, and is only accepted once global alert grouping is enabled for the organization. Left out, the rule keeps its current value; a rule that never had one set is `custom` when it has targets and `all_targets` when it has none.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub alert_routes_type: ::std::option::Option<::std::string::String>,
         ///This field is deprecated. Please use the `conditions` field instead, `attributes` will be removed in the future.
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub attributes: ::std::vec::Vec<UpdateAlertGroupDataAttributesAttributesItem>,
@@ -40021,7 +40169,7 @@ pub mod types {
         ///Deprecated. `slug` is derived from `name`; any submitted value is ignored. This property will be removed from the request schema in a future version.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub slug: ::std::option::Option<::std::string::String>,
-        ///Destinations to add to the alert group. A destination it already has isn't added again, and its other destinations stay.
+        ///Destinations to add to the alert group. A destination it already has isn't added again, and its other destinations stay. An empty list changes nothing; to apply the rule to every service, team, escalation policy and functionality instead, set `alert_routes_type` to `all_targets`.
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub targets: ::std::vec::Vec<UpdateAlertGroupDataAttributesTargetsItem>,
         ///The length of time an Alert Group should stay open and accept new alerts
@@ -40722,6 +40870,9 @@ pub mod types {
         ///Whether to attach the alert source's owning teams to its alerts. Attached teams are not paged.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub attach_owner_groups_to_alerts: ::std::option::Option<bool>,
+        ///CloudWatch sources only. Set this to false to keep alerts open when the alarm returns to OK; OK and repeat ALARM notifications are then recorded on the open alert. Null uses the default, which resolves the alert. Ignored for other source types.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub auto_resolve: ::std::option::Option<bool>,
         ///Toggle alert deduplication using deduplication key. If enabled, deduplication_key_kind and deduplication_key_path are required.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub deduplicate_alerts_by_key: ::std::option::Option<bool>,
@@ -40759,6 +40910,9 @@ pub mod types {
         pub sourceable_attributes: ::std::option::Option<
             UpdateAlertsSourceDataAttributesSourceableAttributes,
         >,
+        ///What to do with a resolve when no open alert has the same deduplication key. hold keeps it for up to 5 minutes so a trigger that arrives later is resolved; drop ignores it. Only applies when deduplicate_alerts_by_key is enabled.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub unmatched_resolve_behavior: ::std::option::Option<::std::string::String>,
     }
     impl UpdateAlertsSourceDataAttributes {
         pub fn builder() -> builder::UpdateAlertsSourceDataAttributes {
@@ -45169,10 +45323,10 @@ pub mod types {
         ///The content (body) of the incident retrospective, as HTML. Rejected with a 409 once the retrospective has been opened in the collaborative editor.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub content: ::std::option::Option<::std::string::String>,
-        ///Date of mitigation
+        ///Date of mitigation. Ignored on an additional retrospective document
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub mitigated_at: ::std::option::Option<::std::string::String>,
-        ///Date of resolution
+        ///Date of resolution. Ignored on an additional retrospective document
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub resolved_at: ::std::option::Option<::std::string::String>,
         ///Show action items (follow-ups) in the incident retrospective
@@ -45205,7 +45359,7 @@ pub mod types {
         ///Show trail events in the timeline of the incident retrospective
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub show_timeline_trail: ::std::option::Option<bool>,
-        ///Date of started at
+        ///Date of started at. Ignored on an additional retrospective document
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub started_at: ::std::option::Option<::std::string::String>,
         ///The status of the incident retrospective
@@ -46284,6 +46438,8 @@ pub mod types {
         #[serde(default = "defaults::default_bool::<true>")]
         pub include_follow_ups: bool,
         #[serde(default = "defaults::default_bool::<true>")]
+        pub include_overview: bool,
+        #[serde(default = "defaults::default_bool::<true>")]
         pub include_timeline: bool,
         ///Retrospective template to use when creating page task, if desired
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -46380,10 +46536,15 @@ pub mod types {
     ///`UpdateOnCallRoleDataAttributes`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
         pub struct UpdateOnCallRoleDataAttributes {
+        ///AI Automations permissions. Manage includes run.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub ai_automations_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub ai_connectors_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub ai_investigations_permissions: ::std::vec::Vec<::std::string::String>,
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub ai_skills_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub alert_fields_permissions: ::std::vec::Vec<::std::string::String>,
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
@@ -46449,8 +46610,10 @@ pub mod types {
     impl ::std::default::Default for UpdateOnCallRoleDataAttributes {
         fn default() -> Self {
             Self {
+                ai_automations_permissions: Default::default(),
                 ai_connectors_permissions: Default::default(),
                 ai_investigations_permissions: Default::default(),
+                ai_skills_permissions: Default::default(),
                 alert_fields_permissions: Default::default(),
                 alert_groups_permissions: Default::default(),
                 alert_routing_rules_permissions: Default::default(),
@@ -49352,6 +49515,9 @@ pub mod types {
         pub show_uptime_last_days: ::std::option::Option<
             UpdateStatusPageDataAttributesShowUptimeLastDays,
         >,
+        ///Show the uptime percentage next to each component's uptime graph. Has no effect when show_uptime is false. Omit it to keep the current value
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub show_uptime_percentage: ::std::option::Option<bool>,
         ///The URL slug of the status page. Omit it or send null to keep the current slug. Must be unique within the team. Links that use one of the 20 most recent previous slugs redirect to the current one.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub slug: ::std::option::Option<UpdateStatusPageDataAttributesSlug>,
@@ -50656,6 +50822,9 @@ pub mod types {
         ///User sms number to which notification to be sent
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub user_sms_number_id: ::std::option::Option<::std::string::String>,
+        ///User phone number, opted in to WhatsApp, to which notification to be sent
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_whatsapp_number_id: ::std::option::Option<::std::string::String>,
     }
     impl UpdateUserNotificationRuleDataAttributes {
         pub fn builder() -> builder::UpdateUserNotificationRuleDataAttributes {
@@ -52085,6 +52254,9 @@ pub mod types {
         ///User sms number to which notification to be sent
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub user_sms_number_id: ::std::option::Option<::std::string::String>,
+        ///User phone number, opted in to WhatsApp, to which notification to be sent
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_whatsapp_number_id: ::std::option::Option<::std::string::String>,
     }
     impl UserNotificationRule {
         pub fn builder() -> builder::UserNotificationRule {
@@ -52214,6 +52386,11 @@ pub mod types {
         ///Date when phone number was verified
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub verified_at: ::std::option::Option<
+            ::chrono::DateTime<::chrono::offset::Utc>,
+        >,
+        ///Date when the phone number opted in to WhatsApp notifications
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub whatsapp_verified_at: ::std::option::Option<
             ::chrono::DateTime<::chrono::offset::Utc>,
         >,
     }
@@ -57512,6 +57689,10 @@ pub mod types {
                 ::std::option::Option<i64>,
                 ::std::string::String,
             >,
+            destination_incident_role_id: ::std::result::Result<
+                ::std::option::Option<::uuid::Uuid>,
+                ::std::string::String,
+            >,
             destination_kind: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
@@ -57613,6 +57794,7 @@ pub mod types {
                     consecutive_failures_count: Ok(Default::default()),
                     created_at: Ok(Default::default()),
                     created_by_user_id: Ok(Default::default()),
+                    destination_incident_role_id: Ok(Default::default()),
                     destination_kind: Ok(Default::default()),
                     destination_slack_channel_id: Ok(Default::default()),
                     destination_slack_channel_name: Ok(Default::default()),
@@ -57708,6 +57890,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for created_by_user_id: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn destination_incident_role_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::uuid::Uuid>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.destination_incident_role_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for destination_incident_role_id: {e}"
                         )
                     });
                 self
@@ -58033,6 +58229,7 @@ pub mod types {
                     consecutive_failures_count: value.consecutive_failures_count?,
                     created_at: value.created_at?,
                     created_by_user_id: value.created_by_user_id?,
+                    destination_incident_role_id: value.destination_incident_role_id?,
                     destination_kind: value.destination_kind?,
                     destination_slack_channel_id: value.destination_slack_channel_id?,
                     destination_slack_channel_name: value
@@ -58069,6 +58266,7 @@ pub mod types {
                     consecutive_failures_count: Ok(value.consecutive_failures_count),
                     created_at: Ok(value.created_at),
                     created_by_user_id: Ok(value.created_by_user_id),
+                    destination_incident_role_id: Ok(value.destination_incident_role_id),
                     destination_kind: Ok(value.destination_kind),
                     destination_slack_channel_id: Ok(value.destination_slack_channel_id),
                     destination_slack_channel_name: Ok(
@@ -70449,6 +70647,10 @@ pub mod types {
         }
         #[derive(Clone, Debug)]
         pub struct AlertGroup {
+            alert_routes_type: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
             attributes: ::std::result::Result<
                 ::std::vec::Vec<super::AlertGroupAttributesItem>,
                 ::std::string::String,
@@ -70507,6 +70709,7 @@ pub mod types {
         impl ::std::default::Default for AlertGroup {
             fn default() -> Self {
                 Self {
+                    alert_routes_type: Ok(Default::default()),
                     attributes: Ok(Default::default()),
                     condition_type: Err(
                         "no value supplied for condition_type".to_string(),
@@ -70528,6 +70731,20 @@ pub mod types {
             }
         }
         impl AlertGroup {
+            pub fn alert_routes_type<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.alert_routes_type = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for alert_routes_type: {e}"
+                        )
+                    });
+                self
+            }
             pub fn attributes<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<
@@ -70729,6 +70946,7 @@ pub mod types {
                 value: AlertGroup,
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
+                    alert_routes_type: value.alert_routes_type?,
                     attributes: value.attributes?,
                     condition_type: value.condition_type?,
                     conditions: value.conditions?,
@@ -70750,6 +70968,7 @@ pub mod types {
         impl ::std::convert::From<super::AlertGroup> for AlertGroup {
             fn from(value: super::AlertGroup) -> Self {
                 Self {
+                    alert_routes_type: Ok(value.alert_routes_type),
                     attributes: Ok(value.attributes),
                     condition_type: Ok(value.condition_type),
                     conditions: Ok(value.conditions),
@@ -74838,6 +75057,14 @@ pub mod types {
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
             >,
+            alert_condition_group_status: ::std::result::Result<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            alert_condition_group_status_use_regexp: ::std::result::Result<
+                bool,
+                ::std::string::String,
+            >,
             alert_condition_label: ::std::result::Result<
                 ::std::string::String,
                 ::std::string::String,
@@ -74880,6 +75107,10 @@ pub mod types {
             >,
             alert_field_conditions: ::std::result::Result<
                 ::std::vec::Vec<super::AlertTriggerParamsAlertFieldConditionsItem>,
+                ::std::string::String,
+            >,
+            alert_group_statuses: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
             alert_labels: ::std::result::Result<
@@ -74927,6 +75158,10 @@ pub mod types {
             fn default() -> Self {
                 Self {
                     alert_condition: Ok(Default::default()),
+                    alert_condition_group_status: Ok(
+                        super::defaults::alert_trigger_params_alert_condition_group_status(),
+                    ),
+                    alert_condition_group_status_use_regexp: Ok(Default::default()),
                     alert_condition_label: Ok(
                         super::defaults::alert_trigger_params_alert_condition_label(),
                     ),
@@ -74950,6 +75185,7 @@ pub mod types {
                         super::defaults::alert_trigger_params_alert_condition_urgency(),
                     ),
                     alert_field_conditions: Ok(Default::default()),
+                    alert_group_statuses: Ok(Default::default()),
                     alert_labels: Ok(Default::default()),
                     alert_payload: Ok(Default::default()),
                     alert_payload_conditions: Ok(Default::default()),
@@ -74974,6 +75210,34 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for alert_condition: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn alert_condition_group_status<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.alert_condition_group_status = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for alert_condition_group_status: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn alert_condition_group_status_use_regexp<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<bool>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.alert_condition_group_status_use_regexp = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for alert_condition_group_status_use_regexp: {e}"
                         )
                     });
                 self
@@ -75134,6 +75398,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn alert_group_statuses<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.alert_group_statuses = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for alert_group_statuses: {e}"
+                        )
+                    });
+                self
+            }
             pub fn alert_labels<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
@@ -75276,6 +75554,9 @@ pub mod types {
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
                     alert_condition: value.alert_condition?,
+                    alert_condition_group_status: value.alert_condition_group_status?,
+                    alert_condition_group_status_use_regexp: value
+                        .alert_condition_group_status_use_regexp?,
                     alert_condition_label: value.alert_condition_label?,
                     alert_condition_label_use_regexp: value
                         .alert_condition_label_use_regexp?,
@@ -75291,6 +75572,7 @@ pub mod types {
                         .alert_condition_status_use_regexp?,
                     alert_condition_urgency: value.alert_condition_urgency?,
                     alert_field_conditions: value.alert_field_conditions?,
+                    alert_group_statuses: value.alert_group_statuses?,
                     alert_labels: value.alert_labels?,
                     alert_payload: value.alert_payload?,
                     alert_payload_conditions: value.alert_payload_conditions?,
@@ -75308,6 +75590,10 @@ pub mod types {
             fn from(value: super::AlertTriggerParams) -> Self {
                 Self {
                     alert_condition: Ok(value.alert_condition),
+                    alert_condition_group_status: Ok(value.alert_condition_group_status),
+                    alert_condition_group_status_use_regexp: Ok(
+                        value.alert_condition_group_status_use_regexp,
+                    ),
                     alert_condition_label: Ok(value.alert_condition_label),
                     alert_condition_label_use_regexp: Ok(
                         value.alert_condition_label_use_regexp,
@@ -75327,6 +75613,7 @@ pub mod types {
                     ),
                     alert_condition_urgency: Ok(value.alert_condition_urgency),
                     alert_field_conditions: Ok(value.alert_field_conditions),
+                    alert_group_statuses: Ok(value.alert_group_statuses),
                     alert_labels: Ok(value.alert_labels),
                     alert_payload: Ok(value.alert_payload),
                     alert_payload_conditions: Ok(value.alert_payload_conditions),
@@ -76185,6 +76472,10 @@ pub mod types {
                 ::std::option::Option<bool>,
                 ::std::string::String,
             >,
+            auto_resolve: ::std::result::Result<
+                ::std::option::Option<bool>,
+                ::std::string::String,
+            >,
             created_at: ::std::result::Result<
                 ::std::string::String,
                 ::std::string::String,
@@ -76236,11 +76527,19 @@ pub mod types {
                 ::std::string::String,
             >,
             status: ::std::result::Result<::std::string::String, ::std::string::String>,
+            unmatched_resolve_behavior: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
             updated_at: ::std::result::Result<
                 ::std::string::String,
                 ::std::string::String,
             >,
             webhook_endpoint: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
+            webhook_endpoint_base: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
             >,
@@ -76253,6 +76552,7 @@ pub mod types {
                     alert_template_attributes: Ok(Default::default()),
                     alert_urgency_id: Ok(Default::default()),
                     attach_owner_groups_to_alerts: Ok(Default::default()),
+                    auto_resolve: Ok(Default::default()),
                     created_at: Err("no value supplied for created_at".to_string()),
                     deduplicate_alerts_by_key: Ok(Default::default()),
                     deduplication_key_kind: Ok(Default::default()),
@@ -76268,8 +76568,10 @@ pub mod types {
                     source_type: Ok(Default::default()),
                     sourceable_attributes: Ok(Default::default()),
                     status: Err("no value supplied for status".to_string()),
+                    unmatched_resolve_behavior: Ok(Default::default()),
                     updated_at: Err("no value supplied for updated_at".to_string()),
                     webhook_endpoint: Ok(Default::default()),
+                    webhook_endpoint_base: Ok(Default::default()),
                 }
             }
         }
@@ -76349,6 +76651,18 @@ pub mod types {
                         format!(
                             "error converting supplied value for attach_owner_groups_to_alerts: {e}"
                         )
+                    });
+                self
+            }
+            pub fn auto_resolve<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<bool>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.auto_resolve = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for auto_resolve: {e}")
                     });
                 self
             }
@@ -76552,6 +76866,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn unmatched_resolve_behavior<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.unmatched_resolve_behavior = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for unmatched_resolve_behavior: {e}"
+                        )
+                    });
+                self
+            }
             pub fn updated_at<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<::std::string::String>,
@@ -76578,6 +76906,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn webhook_endpoint_base<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.webhook_endpoint_base = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for webhook_endpoint_base: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<AlertsSource> for super::AlertsSource {
             type Error = super::error::ConversionError;
@@ -76592,6 +76934,7 @@ pub mod types {
                     alert_template_attributes: value.alert_template_attributes?,
                     alert_urgency_id: value.alert_urgency_id?,
                     attach_owner_groups_to_alerts: value.attach_owner_groups_to_alerts?,
+                    auto_resolve: value.auto_resolve?,
                     created_at: value.created_at?,
                     deduplicate_alerts_by_key: value.deduplicate_alerts_by_key?,
                     deduplication_key_kind: value.deduplication_key_kind?,
@@ -76607,8 +76950,10 @@ pub mod types {
                     source_type: value.source_type?,
                     sourceable_attributes: value.sourceable_attributes?,
                     status: value.status?,
+                    unmatched_resolve_behavior: value.unmatched_resolve_behavior?,
                     updated_at: value.updated_at?,
                     webhook_endpoint: value.webhook_endpoint?,
+                    webhook_endpoint_base: value.webhook_endpoint_base?,
                 })
             }
         }
@@ -76626,6 +76971,7 @@ pub mod types {
                     attach_owner_groups_to_alerts: Ok(
                         value.attach_owner_groups_to_alerts,
                     ),
+                    auto_resolve: Ok(value.auto_resolve),
                     created_at: Ok(value.created_at),
                     deduplicate_alerts_by_key: Ok(value.deduplicate_alerts_by_key),
                     deduplication_key_kind: Ok(value.deduplication_key_kind),
@@ -76641,8 +76987,10 @@ pub mod types {
                     source_type: Ok(value.source_type),
                     sourceable_attributes: Ok(value.sourceable_attributes),
                     status: Ok(value.status),
+                    unmatched_resolve_behavior: Ok(value.unmatched_resolve_behavior),
                     updated_at: Ok(value.updated_at),
                     webhook_endpoint: Ok(value.webhook_endpoint),
+                    webhook_endpoint_base: Ok(value.webhook_endpoint_base),
                 }
             }
         }
@@ -108230,6 +108578,7 @@ pub mod types {
                 ::std::string::String,
             >,
             include_follow_ups: ::std::result::Result<bool, ::std::string::String>,
+            include_overview: ::std::result::Result<bool, ::std::string::String>,
             include_timeline: ::std::result::Result<bool, ::std::string::String>,
             mark_post_mortem_as_published: ::std::result::Result<
                 bool,
@@ -108262,6 +108611,7 @@ pub mod types {
                 Self {
                     content: Ok(Default::default()),
                     include_follow_ups: Ok(super::defaults::default_bool::<true>()),
+                    include_overview: Ok(super::defaults::default_bool::<true>()),
                     include_timeline: Ok(super::defaults::default_bool::<true>()),
                     mark_post_mortem_as_published: Ok(
                         super::defaults::default_bool::<true>(),
@@ -108298,6 +108648,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for include_follow_ups: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn include_overview<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<bool>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.include_overview = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for include_overview: {e}"
                         )
                     });
                 self
@@ -108418,6 +108782,7 @@ pub mod types {
                 Ok(Self {
                     content: value.content?,
                     include_follow_ups: value.include_follow_ups?,
+                    include_overview: value.include_overview?,
                     include_timeline: value.include_timeline?,
                     mark_post_mortem_as_published: value.mark_post_mortem_as_published?,
                     parent_page: value.parent_page?,
@@ -108435,6 +108800,7 @@ pub mod types {
                 Self {
                     content: Ok(value.content),
                     include_follow_ups: Ok(value.include_follow_ups),
+                    include_overview: Ok(value.include_overview),
                     include_timeline: Ok(value.include_timeline),
                     mark_post_mortem_as_published: Ok(
                         value.mark_post_mortem_as_published,
@@ -139504,6 +139870,14 @@ pub mod types {
                 ::std::string::String,
                 ::std::string::String,
             >,
+            incident_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
+            is_primary: ::std::result::Result<
+                ::std::option::Option<bool>,
+                ::std::string::String,
+            >,
             mitigated_at: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
@@ -139586,6 +139960,8 @@ pub mod types {
                     coda_page_id: Ok(Default::default()),
                     content: Ok(Default::default()),
                     created_at: Err("no value supplied for created_at".to_string()),
+                    incident_id: Ok(Default::default()),
+                    is_primary: Ok(Default::default()),
                     mitigated_at: Ok(Default::default()),
                     notion_page_id: Ok(Default::default()),
                     notion_page_url: Ok(Default::default()),
@@ -139668,6 +140044,30 @@ pub mod types {
                     .try_into()
                     .map_err(|e| {
                         format!("error converting supplied value for created_at: {e}")
+                    });
+                self
+            }
+            pub fn incident_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.incident_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for incident_id: {e}")
+                    });
+                self
+            }
+            pub fn is_primary<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<bool>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.is_primary = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for is_primary: {e}")
                     });
                 self
             }
@@ -139933,6 +140333,8 @@ pub mod types {
                     coda_page_id: value.coda_page_id?,
                     content: value.content?,
                     created_at: value.created_at?,
+                    incident_id: value.incident_id?,
+                    is_primary: value.is_primary?,
                     mitigated_at: value.mitigated_at?,
                     notion_page_id: value.notion_page_id?,
                     notion_page_url: value.notion_page_url?,
@@ -139963,6 +140365,8 @@ pub mod types {
                     coda_page_id: Ok(value.coda_page_id),
                     content: Ok(value.content),
                     created_at: Ok(value.created_at),
+                    incident_id: Ok(value.incident_id),
+                    is_primary: Ok(value.is_primary),
                     mitigated_at: Ok(value.mitigated_at),
                     notion_page_id: Ok(value.notion_page_id),
                     notion_page_url: Ok(value.notion_page_url),
@@ -155699,6 +156103,10 @@ pub mod types {
                 ::std::option::Option<i64>,
                 ::std::string::String,
             >,
+            destination_incident_role_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
             destination_kind: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
@@ -155798,6 +156206,7 @@ pub mod types {
                     consecutive_failures_count: Ok(Default::default()),
                     created_at: Ok(Default::default()),
                     created_by_user_id: Ok(Default::default()),
+                    destination_incident_role_id: Ok(Default::default()),
                     destination_kind: Ok(Default::default()),
                     destination_slack_channel_id: Ok(Default::default()),
                     destination_slack_channel_name: Ok(Default::default()),
@@ -155896,6 +156305,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for created_by_user_id: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn destination_incident_role_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.destination_incident_role_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for destination_incident_role_id: {e}"
                         )
                     });
                 self
@@ -156233,6 +156656,7 @@ pub mod types {
                     consecutive_failures_count: value.consecutive_failures_count?,
                     created_at: value.created_at?,
                     created_by_user_id: value.created_by_user_id?,
+                    destination_incident_role_id: value.destination_incident_role_id?,
                     destination_kind: value.destination_kind?,
                     destination_slack_channel_id: value.destination_slack_channel_id?,
                     destination_slack_channel_name: value
@@ -156270,6 +156694,7 @@ pub mod types {
                     consecutive_failures_count: Ok(value.consecutive_failures_count),
                     created_at: Ok(value.created_at),
                     created_by_user_id: Ok(value.created_by_user_id),
+                    destination_incident_role_id: Ok(value.destination_incident_role_id),
                     destination_kind: Ok(value.destination_kind),
                     destination_slack_channel_id: Ok(value.destination_slack_channel_id),
                     destination_slack_channel_name: Ok(
@@ -158924,6 +159349,10 @@ pub mod types {
         }
         #[derive(Clone, Debug)]
         pub struct NewAlertGroupDataAttributes {
+            alert_routes_type: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
             attributes: ::std::result::Result<
                 ::std::vec::Vec<super::NewAlertGroupDataAttributesAttributesItem>,
                 ::std::string::String,
@@ -158977,6 +159406,7 @@ pub mod types {
         impl ::std::default::Default for NewAlertGroupDataAttributes {
             fn default() -> Self {
                 Self {
+                    alert_routes_type: Ok(Default::default()),
                     attributes: Ok(Default::default()),
                     condition_type: Ok(Default::default()),
                     conditions: Ok(Default::default()),
@@ -158993,6 +159423,20 @@ pub mod types {
             }
         }
         impl NewAlertGroupDataAttributes {
+            pub fn alert_routes_type<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.alert_routes_type = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for alert_routes_type: {e}"
+                        )
+                    });
+                self
+            }
             pub fn attributes<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<
@@ -159169,6 +159613,7 @@ pub mod types {
                 value: NewAlertGroupDataAttributes,
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
+                    alert_routes_type: value.alert_routes_type?,
                     attributes: value.attributes?,
                     condition_type: value.condition_type?,
                     conditions: value.conditions?,
@@ -159188,6 +159633,7 @@ pub mod types {
         for NewAlertGroupDataAttributes {
             fn from(value: super::NewAlertGroupDataAttributes) -> Self {
                 Self {
+                    alert_routes_type: Ok(value.alert_routes_type),
                     attributes: Ok(value.attributes),
                     condition_type: Ok(value.condition_type),
                     conditions: Ok(value.conditions),
@@ -161530,6 +161976,10 @@ pub mod types {
                 ::std::option::Option<bool>,
                 ::std::string::String,
             >,
+            auto_resolve: ::std::result::Result<
+                ::std::option::Option<bool>,
+                ::std::string::String,
+            >,
             deduplicate_alerts_by_key: ::std::result::Result<
                 ::std::option::Option<bool>,
                 ::std::string::String,
@@ -161575,6 +162025,10 @@ pub mod types {
                 >,
                 ::std::string::String,
             >,
+            unmatched_resolve_behavior: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
         }
         impl ::std::default::Default for NewAlertsSourceDataAttributes {
             fn default() -> Self {
@@ -161584,6 +162038,7 @@ pub mod types {
                     alert_template_attributes: Ok(Default::default()),
                     alert_urgency_id: Ok(Default::default()),
                     attach_owner_groups_to_alerts: Ok(Default::default()),
+                    auto_resolve: Ok(Default::default()),
                     deduplicate_alerts_by_key: Ok(Default::default()),
                     deduplication_key_kind: Ok(Default::default()),
                     deduplication_key_path: Ok(Default::default()),
@@ -161595,6 +162050,7 @@ pub mod types {
                     resolution_rule_attributes: Ok(Default::default()),
                     source_type: Ok(Default::default()),
                     sourceable_attributes: Ok(Default::default()),
+                    unmatched_resolve_behavior: Ok(Default::default()),
                 }
             }
         }
@@ -161678,6 +162134,18 @@ pub mod types {
                         format!(
                             "error converting supplied value for attach_owner_groups_to_alerts: {e}"
                         )
+                    });
+                self
+            }
+            pub fn auto_resolve<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<bool>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.auto_resolve = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for auto_resolve: {e}")
                     });
                 self
             }
@@ -161837,6 +162305,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn unmatched_resolve_behavior<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.unmatched_resolve_behavior = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for unmatched_resolve_behavior: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<NewAlertsSourceDataAttributes>
         for super::NewAlertsSourceDataAttributes {
@@ -161852,6 +162334,7 @@ pub mod types {
                     alert_template_attributes: value.alert_template_attributes?,
                     alert_urgency_id: value.alert_urgency_id?,
                     attach_owner_groups_to_alerts: value.attach_owner_groups_to_alerts?,
+                    auto_resolve: value.auto_resolve?,
                     deduplicate_alerts_by_key: value.deduplicate_alerts_by_key?,
                     deduplication_key_kind: value.deduplication_key_kind?,
                     deduplication_key_path: value.deduplication_key_path?,
@@ -161863,6 +162346,7 @@ pub mod types {
                     resolution_rule_attributes: value.resolution_rule_attributes?,
                     source_type: value.source_type?,
                     sourceable_attributes: value.sourceable_attributes?,
+                    unmatched_resolve_behavior: value.unmatched_resolve_behavior?,
                 })
             }
         }
@@ -161881,6 +162365,7 @@ pub mod types {
                     attach_owner_groups_to_alerts: Ok(
                         value.attach_owner_groups_to_alerts,
                     ),
+                    auto_resolve: Ok(value.auto_resolve),
                     deduplicate_alerts_by_key: Ok(value.deduplicate_alerts_by_key),
                     deduplication_key_kind: Ok(value.deduplication_key_kind),
                     deduplication_key_path: Ok(value.deduplication_key_path),
@@ -161892,6 +162377,7 @@ pub mod types {
                     resolution_rule_attributes: Ok(value.resolution_rule_attributes),
                     source_type: Ok(value.source_type),
                     sourceable_attributes: Ok(value.sourceable_attributes),
+                    unmatched_resolve_behavior: Ok(value.unmatched_resolve_behavior),
                 }
             }
         }
@@ -181712,11 +182198,19 @@ pub mod types {
         }
         #[derive(Clone, Debug)]
         pub struct NewOnCallRoleDataAttributes {
+            ai_automations_permissions: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
+                ::std::string::String,
+            >,
             ai_connectors_permissions: ::std::result::Result<
                 ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
             ai_investigations_permissions: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
+                ::std::string::String,
+            >,
+            ai_skills_permissions: ::std::result::Result<
                 ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
@@ -181837,8 +182331,10 @@ pub mod types {
         impl ::std::default::Default for NewOnCallRoleDataAttributes {
             fn default() -> Self {
                 Self {
+                    ai_automations_permissions: Ok(Default::default()),
                     ai_connectors_permissions: Ok(Default::default()),
                     ai_investigations_permissions: Ok(Default::default()),
+                    ai_skills_permissions: Ok(Default::default()),
                     alert_fields_permissions: Ok(Default::default()),
                     alert_groups_permissions: Ok(Default::default()),
                     alert_routing_rules_permissions: Ok(Default::default()),
@@ -181874,6 +182370,20 @@ pub mod types {
             }
         }
         impl NewOnCallRoleDataAttributes {
+            pub fn ai_automations_permissions<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.ai_automations_permissions = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for ai_automations_permissions: {e}"
+                        )
+                    });
+                self
+            }
             pub fn ai_connectors_permissions<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
@@ -181898,6 +182408,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for ai_investigations_permissions: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn ai_skills_permissions<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.ai_skills_permissions = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for ai_skills_permissions: {e}"
                         )
                     });
                 self
@@ -182310,8 +182834,10 @@ pub mod types {
                 value: NewOnCallRoleDataAttributes,
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
+                    ai_automations_permissions: value.ai_automations_permissions?,
                     ai_connectors_permissions: value.ai_connectors_permissions?,
                     ai_investigations_permissions: value.ai_investigations_permissions?,
+                    ai_skills_permissions: value.ai_skills_permissions?,
                     alert_fields_permissions: value.alert_fields_permissions?,
                     alert_groups_permissions: value.alert_groups_permissions?,
                     alert_routing_rules_permissions: value
@@ -182351,10 +182877,12 @@ pub mod types {
         for NewOnCallRoleDataAttributes {
             fn from(value: super::NewOnCallRoleDataAttributes) -> Self {
                 Self {
+                    ai_automations_permissions: Ok(value.ai_automations_permissions),
                     ai_connectors_permissions: Ok(value.ai_connectors_permissions),
                     ai_investigations_permissions: Ok(
                         value.ai_investigations_permissions,
                     ),
+                    ai_skills_permissions: Ok(value.ai_skills_permissions),
                     alert_fields_permissions: Ok(value.alert_fields_permissions),
                     alert_groups_permissions: Ok(value.alert_groups_permissions),
                     alert_routing_rules_permissions: Ok(
@@ -192514,6 +193042,7 @@ pub mod types {
                 >,
                 ::std::string::String,
             >,
+            show_uptime_percentage: ::std::result::Result<bool, ::std::string::String>,
             slug: ::std::result::Result<
                 ::std::option::Option<super::NewStatusPageDataAttributesSlug>,
                 ::std::string::String,
@@ -192582,6 +193111,7 @@ pub mod types {
                     service_ids: Ok(Default::default()),
                     show_uptime: Ok(Default::default()),
                     show_uptime_last_days: Ok(Default::default()),
+                    show_uptime_percentage: Ok(super::defaults::default_bool::<true>()),
                     slug: Ok(Default::default()),
                     success_message: Ok(Default::default()),
                     time_zone: Ok(Default::default()),
@@ -193081,6 +193611,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn show_uptime_percentage<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<bool>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.show_uptime_percentage = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for show_uptime_percentage: {e}"
+                        )
+                    });
+                self
+            }
             pub fn slug<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<
@@ -193217,6 +193761,7 @@ pub mod types {
                     service_ids: value.service_ids?,
                     show_uptime: value.show_uptime?,
                     show_uptime_last_days: value.show_uptime_last_days?,
+                    show_uptime_percentage: value.show_uptime_percentage?,
                     slug: value.slug?,
                     success_message: value.success_message?,
                     time_zone: value.time_zone?,
@@ -193268,6 +193813,7 @@ pub mod types {
                     service_ids: Ok(value.service_ids),
                     show_uptime: Ok(value.show_uptime),
                     show_uptime_last_days: Ok(value.show_uptime_last_days),
+                    show_uptime_percentage: Ok(value.show_uptime_percentage),
                     slug: Ok(value.slug),
                     success_message: Ok(value.success_message),
                     time_zone: Ok(value.time_zone),
@@ -195788,6 +196334,10 @@ pub mod types {
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
             >,
+            user_whatsapp_number_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
         }
         impl ::std::default::Default for NewUserNotificationRuleDataAttributes {
             fn default() -> Self {
@@ -195801,6 +196351,7 @@ pub mod types {
                     user_device_id: Ok(Default::default()),
                     user_email_address_id: Ok(Default::default()),
                     user_sms_number_id: Ok(Default::default()),
+                    user_whatsapp_number_id: Ok(Default::default()),
                 }
             }
         }
@@ -195899,6 +196450,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn user_whatsapp_number_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.user_whatsapp_number_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for user_whatsapp_number_id: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<NewUserNotificationRuleDataAttributes>
         for super::NewUserNotificationRuleDataAttributes {
@@ -195914,6 +196479,7 @@ pub mod types {
                     user_device_id: value.user_device_id?,
                     user_email_address_id: value.user_email_address_id?,
                     user_sms_number_id: value.user_sms_number_id?,
+                    user_whatsapp_number_id: value.user_whatsapp_number_id?,
                 })
             }
         }
@@ -195928,6 +196494,7 @@ pub mod types {
                     user_device_id: Ok(value.user_device_id),
                     user_email_address_id: Ok(value.user_email_address_id),
                     user_sms_number_id: Ok(value.user_sms_number_id),
+                    user_whatsapp_number_id: Ok(value.user_whatsapp_number_id),
                 }
             }
         }
@@ -201016,11 +201583,19 @@ pub mod types {
         }
         #[derive(Clone, Debug)]
         pub struct OnCallRole {
+            ai_automations_permissions: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
+                ::std::string::String,
+            >,
             ai_connectors_permissions: ::std::result::Result<
                 ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
             ai_investigations_permissions: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
+                ::std::string::String,
+            >,
+            ai_skills_permissions: ::std::result::Result<
                 ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
@@ -201149,8 +201724,10 @@ pub mod types {
         impl ::std::default::Default for OnCallRole {
             fn default() -> Self {
                 Self {
+                    ai_automations_permissions: Ok(Default::default()),
                     ai_connectors_permissions: Ok(Default::default()),
                     ai_investigations_permissions: Ok(Default::default()),
+                    ai_skills_permissions: Ok(Default::default()),
                     alert_fields_permissions: Ok(Default::default()),
                     alert_groups_permissions: Ok(Default::default()),
                     alert_routing_rules_permissions: Ok(Default::default()),
@@ -201186,6 +201763,20 @@ pub mod types {
             }
         }
         impl OnCallRole {
+            pub fn ai_automations_permissions<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.ai_automations_permissions = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for ai_automations_permissions: {e}"
+                        )
+                    });
+                self
+            }
             pub fn ai_connectors_permissions<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
@@ -201210,6 +201801,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for ai_investigations_permissions: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn ai_skills_permissions<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.ai_skills_permissions = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for ai_skills_permissions: {e}"
                         )
                     });
                 self
@@ -201645,8 +202250,10 @@ pub mod types {
                 value: OnCallRole,
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
+                    ai_automations_permissions: value.ai_automations_permissions?,
                     ai_connectors_permissions: value.ai_connectors_permissions?,
                     ai_investigations_permissions: value.ai_investigations_permissions?,
+                    ai_skills_permissions: value.ai_skills_permissions?,
                     alert_fields_permissions: value.alert_fields_permissions?,
                     alert_groups_permissions: value.alert_groups_permissions?,
                     alert_routing_rules_permissions: value
@@ -201687,10 +202294,12 @@ pub mod types {
         impl ::std::convert::From<super::OnCallRole> for OnCallRole {
             fn from(value: super::OnCallRole) -> Self {
                 Self {
+                    ai_automations_permissions: Ok(value.ai_automations_permissions),
                     ai_connectors_permissions: Ok(value.ai_connectors_permissions),
                     ai_investigations_permissions: Ok(
                         value.ai_investigations_permissions,
                     ),
+                    ai_skills_permissions: Ok(value.ai_skills_permissions),
                     alert_fields_permissions: Ok(value.alert_fields_permissions),
                     alert_groups_permissions: Ok(value.alert_groups_permissions),
                     alert_routing_rules_permissions: Ok(
@@ -236826,6 +237435,10 @@ pub mod types {
                 ::std::option::Option<super::StatusPageShowUptimeLastDays>,
                 ::std::string::String,
             >,
+            show_uptime_percentage: ::std::result::Result<
+                ::std::option::Option<bool>,
+                ::std::string::String,
+            >,
             slug: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
@@ -236897,6 +237510,7 @@ pub mod types {
                     service_ids: Ok(Default::default()),
                     show_uptime: Ok(Default::default()),
                     show_uptime_last_days: Ok(Default::default()),
+                    show_uptime_percentage: Ok(Default::default()),
                     slug: Ok(Default::default()),
                     success_message: Ok(Default::default()),
                     time_zone: Ok(Default::default()),
@@ -237434,6 +238048,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn show_uptime_percentage<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<bool>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.show_uptime_percentage = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for show_uptime_percentage: {e}"
+                        )
+                    });
+                self
+            }
             pub fn slug<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
@@ -237582,6 +238210,7 @@ pub mod types {
                     service_ids: value.service_ids?,
                     show_uptime: value.show_uptime?,
                     show_uptime_last_days: value.show_uptime_last_days?,
+                    show_uptime_percentage: value.show_uptime_percentage?,
                     slug: value.slug?,
                     success_message: value.success_message?,
                     time_zone: value.time_zone?,
@@ -237636,6 +238265,7 @@ pub mod types {
                     service_ids: Ok(value.service_ids),
                     show_uptime: Ok(value.show_uptime),
                     show_uptime_last_days: Ok(value.show_uptime_last_days),
+                    show_uptime_percentage: Ok(value.show_uptime_percentage),
                     slug: Ok(value.slug),
                     success_message: Ok(value.success_message),
                     time_zone: Ok(value.time_zone),
@@ -240191,6 +240821,471 @@ pub mod types {
         impl ::std::convert::From<super::StatusPageSamlConfigurationResponseData>
         for StatusPageSamlConfigurationResponseData {
             fn from(value: super::StatusPageSamlConfigurationResponseData) -> Self {
+                Self {
+                    attributes: Ok(value.attributes),
+                    id: Ok(value.id),
+                    type_: Ok(value.type_),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct StatusPageSubscriber {
+            all_components: ::std::result::Result<bool, ::std::string::String>,
+            components: ::std::result::Result<
+                ::std::vec::Vec<super::StatusPageSubscriberComponentsItem>,
+                ::std::string::String,
+            >,
+            created_at: ::std::result::Result<
+                ::chrono::DateTime<::chrono::offset::Utc>,
+                ::std::string::String,
+            >,
+            email: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
+            incident_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
+            phone: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
+            status_page_id: ::std::result::Result<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            subscription_type: ::std::result::Result<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            updated_at: ::std::result::Result<
+                ::chrono::DateTime<::chrono::offset::Utc>,
+                ::std::string::String,
+            >,
+            verified_at: ::std::result::Result<
+                ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+                ::std::string::String,
+            >,
+        }
+        impl ::std::default::Default for StatusPageSubscriber {
+            fn default() -> Self {
+                Self {
+                    all_components: Err(
+                        "no value supplied for all_components".to_string(),
+                    ),
+                    components: Err("no value supplied for components".to_string()),
+                    created_at: Err("no value supplied for created_at".to_string()),
+                    email: Err("no value supplied for email".to_string()),
+                    incident_id: Err("no value supplied for incident_id".to_string()),
+                    phone: Err("no value supplied for phone".to_string()),
+                    status_page_id: Err(
+                        "no value supplied for status_page_id".to_string(),
+                    ),
+                    subscription_type: Err(
+                        "no value supplied for subscription_type".to_string(),
+                    ),
+                    updated_at: Err("no value supplied for updated_at".to_string()),
+                    verified_at: Err("no value supplied for verified_at".to_string()),
+                }
+            }
+        }
+        impl StatusPageSubscriber {
+            pub fn all_components<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<bool>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.all_components = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for all_components: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn components<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<
+                    ::std::vec::Vec<super::StatusPageSubscriberComponentsItem>,
+                >,
+                T::Error: ::std::fmt::Display,
+            {
+                self.components = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for components: {e}")
+                    });
+                self
+            }
+            pub fn created_at<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::chrono::DateTime<::chrono::offset::Utc>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.created_at = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for created_at: {e}")
+                    });
+                self
+            }
+            pub fn email<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.email = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for email: {e}")
+                    });
+                self
+            }
+            pub fn incident_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.incident_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for incident_id: {e}")
+                    });
+                self
+            }
+            pub fn phone<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.phone = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for phone: {e}")
+                    });
+                self
+            }
+            pub fn status_page_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.status_page_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for status_page_id: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn subscription_type<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.subscription_type = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for subscription_type: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn updated_at<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::chrono::DateTime<::chrono::offset::Utc>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.updated_at = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for updated_at: {e}")
+                    });
+                self
+            }
+            pub fn verified_at<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<
+                    ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+                >,
+                T::Error: ::std::fmt::Display,
+            {
+                self.verified_at = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for verified_at: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<StatusPageSubscriber>
+        for super::StatusPageSubscriber {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: StatusPageSubscriber,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    all_components: value.all_components?,
+                    components: value.components?,
+                    created_at: value.created_at?,
+                    email: value.email?,
+                    incident_id: value.incident_id?,
+                    phone: value.phone?,
+                    status_page_id: value.status_page_id?,
+                    subscription_type: value.subscription_type?,
+                    updated_at: value.updated_at?,
+                    verified_at: value.verified_at?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::StatusPageSubscriber> for StatusPageSubscriber {
+            fn from(value: super::StatusPageSubscriber) -> Self {
+                Self {
+                    all_components: Ok(value.all_components),
+                    components: Ok(value.components),
+                    created_at: Ok(value.created_at),
+                    email: Ok(value.email),
+                    incident_id: Ok(value.incident_id),
+                    phone: Ok(value.phone),
+                    status_page_id: Ok(value.status_page_id),
+                    subscription_type: Ok(value.subscription_type),
+                    updated_at: Ok(value.updated_at),
+                    verified_at: Ok(value.verified_at),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct StatusPageSubscriberComponentsItem {
+            id: ::std::result::Result<::std::string::String, ::std::string::String>,
+            name: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
+            type_: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for StatusPageSubscriberComponentsItem {
+            fn default() -> Self {
+                Self {
+                    id: Err("no value supplied for id".to_string()),
+                    name: Err("no value supplied for name".to_string()),
+                    type_: Err("no value supplied for type_".to_string()),
+                }
+            }
+        }
+        impl StatusPageSubscriberComponentsItem {
+            pub fn id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.id = value
+                    .try_into()
+                    .map_err(|e| format!("error converting supplied value for id: {e}"));
+                self
+            }
+            pub fn name<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.name = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for name: {e}")
+                    });
+                self
+            }
+            pub fn type_<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.type_ = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for type_: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<StatusPageSubscriberComponentsItem>
+        for super::StatusPageSubscriberComponentsItem {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: StatusPageSubscriberComponentsItem,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    id: value.id?,
+                    name: value.name?,
+                    type_: value.type_?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::StatusPageSubscriberComponentsItem>
+        for StatusPageSubscriberComponentsItem {
+            fn from(value: super::StatusPageSubscriberComponentsItem) -> Self {
+                Self {
+                    id: Ok(value.id),
+                    name: Ok(value.name),
+                    type_: Ok(value.type_),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct StatusPageSubscriberList {
+            data: ::std::result::Result<
+                ::std::vec::Vec<super::StatusPageSubscriberListDataItem>,
+                ::std::string::String,
+            >,
+            links: ::std::result::Result<super::Links, ::std::string::String>,
+            meta: ::std::result::Result<super::Meta, ::std::string::String>,
+        }
+        impl ::std::default::Default for StatusPageSubscriberList {
+            fn default() -> Self {
+                Self {
+                    data: Err("no value supplied for data".to_string()),
+                    links: Err("no value supplied for links".to_string()),
+                    meta: Err("no value supplied for meta".to_string()),
+                }
+            }
+        }
+        impl StatusPageSubscriberList {
+            pub fn data<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<
+                    ::std::vec::Vec<super::StatusPageSubscriberListDataItem>,
+                >,
+                T::Error: ::std::fmt::Display,
+            {
+                self.data = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for data: {e}")
+                    });
+                self
+            }
+            pub fn links<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::Links>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.links = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for links: {e}")
+                    });
+                self
+            }
+            pub fn meta<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::Meta>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.meta = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for meta: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<StatusPageSubscriberList>
+        for super::StatusPageSubscriberList {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: StatusPageSubscriberList,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    data: value.data?,
+                    links: value.links?,
+                    meta: value.meta?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::StatusPageSubscriberList>
+        for StatusPageSubscriberList {
+            fn from(value: super::StatusPageSubscriberList) -> Self {
+                Self {
+                    data: Ok(value.data),
+                    links: Ok(value.links),
+                    meta: Ok(value.meta),
+                }
+            }
+        }
+        #[derive(Clone, Debug)]
+        pub struct StatusPageSubscriberListDataItem {
+            attributes: ::std::result::Result<
+                super::StatusPageSubscriber,
+                ::std::string::String,
+            >,
+            id: ::std::result::Result<::std::string::String, ::std::string::String>,
+            type_: ::std::result::Result<::std::string::String, ::std::string::String>,
+        }
+        impl ::std::default::Default for StatusPageSubscriberListDataItem {
+            fn default() -> Self {
+                Self {
+                    attributes: Err("no value supplied for attributes".to_string()),
+                    id: Err("no value supplied for id".to_string()),
+                    type_: Err("no value supplied for type_".to_string()),
+                }
+            }
+        }
+        impl StatusPageSubscriberListDataItem {
+            pub fn attributes<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<super::StatusPageSubscriber>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.attributes = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for attributes: {e}")
+                    });
+                self
+            }
+            pub fn id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.id = value
+                    .try_into()
+                    .map_err(|e| format!("error converting supplied value for id: {e}"));
+                self
+            }
+            pub fn type_<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::string::String>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.type_ = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for type_: {e}")
+                    });
+                self
+            }
+        }
+        impl ::std::convert::TryFrom<StatusPageSubscriberListDataItem>
+        for super::StatusPageSubscriberListDataItem {
+            type Error = super::error::ConversionError;
+            fn try_from(
+                value: StatusPageSubscriberListDataItem,
+            ) -> ::std::result::Result<Self, super::error::ConversionError> {
+                Ok(Self {
+                    attributes: value.attributes?,
+                    id: value.id?,
+                    type_: value.type_?,
+                })
+            }
+        }
+        impl ::std::convert::From<super::StatusPageSubscriberListDataItem>
+        for StatusPageSubscriberListDataItem {
+            fn from(value: super::StatusPageSubscriberListDataItem) -> Self {
                 Self {
                     attributes: Ok(value.attributes),
                     id: Ok(value.id),
@@ -244369,6 +245464,10 @@ pub mod types {
                 ::std::option::Option<i64>,
                 ::std::string::String,
             >,
+            destination_incident_role_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
             destination_kind: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
@@ -244474,6 +245573,7 @@ pub mod types {
                     consecutive_failures_count: Ok(Default::default()),
                     created_at: Ok(Default::default()),
                     created_by_user_id: Ok(Default::default()),
+                    destination_incident_role_id: Ok(Default::default()),
                     destination_kind: Ok(Default::default()),
                     destination_slack_channel_id: Ok(Default::default()),
                     destination_slack_channel_name: Ok(Default::default()),
@@ -244574,6 +245674,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for created_by_user_id: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn destination_incident_role_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.destination_incident_role_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for destination_incident_role_id: {e}"
                         )
                     });
                 self
@@ -244913,6 +246027,7 @@ pub mod types {
                     consecutive_failures_count: value.consecutive_failures_count?,
                     created_at: value.created_at?,
                     created_by_user_id: value.created_by_user_id?,
+                    destination_incident_role_id: value.destination_incident_role_id?,
                     destination_kind: value.destination_kind?,
                     destination_slack_channel_id: value.destination_slack_channel_id?,
                     destination_slack_channel_name: value
@@ -244950,6 +246065,7 @@ pub mod types {
                     consecutive_failures_count: Ok(value.consecutive_failures_count),
                     created_at: Ok(value.created_at),
                     created_by_user_id: Ok(value.created_by_user_id),
+                    destination_incident_role_id: Ok(value.destination_incident_role_id),
                     destination_kind: Ok(value.destination_kind),
                     destination_slack_channel_id: Ok(value.destination_slack_channel_id),
                     destination_slack_channel_name: Ok(
@@ -248119,6 +249235,10 @@ pub mod types {
         }
         #[derive(Clone, Debug)]
         pub struct UpdateAlertGroupDataAttributes {
+            alert_routes_type: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
             attributes: ::std::result::Result<
                 ::std::vec::Vec<super::UpdateAlertGroupDataAttributesAttributesItem>,
                 ::std::string::String,
@@ -248175,6 +249295,7 @@ pub mod types {
         impl ::std::default::Default for UpdateAlertGroupDataAttributes {
             fn default() -> Self {
                 Self {
+                    alert_routes_type: Ok(Default::default()),
                     attributes: Ok(Default::default()),
                     condition_type: Ok(Default::default()),
                     conditions: Ok(Default::default()),
@@ -248191,6 +249312,20 @@ pub mod types {
             }
         }
         impl UpdateAlertGroupDataAttributes {
+            pub fn alert_routes_type<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.alert_routes_type = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for alert_routes_type: {e}"
+                        )
+                    });
+                self
+            }
             pub fn attributes<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<
@@ -248367,6 +249502,7 @@ pub mod types {
                 value: UpdateAlertGroupDataAttributes,
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
+                    alert_routes_type: value.alert_routes_type?,
                     attributes: value.attributes?,
                     condition_type: value.condition_type?,
                     conditions: value.conditions?,
@@ -248386,6 +249522,7 @@ pub mod types {
         for UpdateAlertGroupDataAttributes {
             fn from(value: super::UpdateAlertGroupDataAttributes) -> Self {
                 Self {
+                    alert_routes_type: Ok(value.alert_routes_type),
                     attributes: Ok(value.attributes),
                     condition_type: Ok(value.condition_type),
                     conditions: Ok(value.conditions),
@@ -250983,6 +252120,10 @@ pub mod types {
                 ::std::option::Option<bool>,
                 ::std::string::String,
             >,
+            auto_resolve: ::std::result::Result<
+                ::std::option::Option<bool>,
+                ::std::string::String,
+            >,
             deduplicate_alerts_by_key: ::std::result::Result<
                 ::std::option::Option<bool>,
                 ::std::string::String,
@@ -251031,6 +252172,10 @@ pub mod types {
                 >,
                 ::std::string::String,
             >,
+            unmatched_resolve_behavior: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
         }
         impl ::std::default::Default for UpdateAlertsSourceDataAttributes {
             fn default() -> Self {
@@ -251040,6 +252185,7 @@ pub mod types {
                     alert_template_attributes: Ok(Default::default()),
                     alert_urgency_id: Ok(Default::default()),
                     attach_owner_groups_to_alerts: Ok(Default::default()),
+                    auto_resolve: Ok(Default::default()),
                     deduplicate_alerts_by_key: Ok(Default::default()),
                     deduplication_key_kind: Ok(Default::default()),
                     deduplication_key_path: Ok(Default::default()),
@@ -251051,6 +252197,7 @@ pub mod types {
                     resolution_rule_attributes: Ok(Default::default()),
                     source_type: Ok(Default::default()),
                     sourceable_attributes: Ok(Default::default()),
+                    unmatched_resolve_behavior: Ok(Default::default()),
                 }
             }
         }
@@ -251134,6 +252281,18 @@ pub mod types {
                         format!(
                             "error converting supplied value for attach_owner_groups_to_alerts: {e}"
                         )
+                    });
+                self
+            }
+            pub fn auto_resolve<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<bool>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.auto_resolve = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!("error converting supplied value for auto_resolve: {e}")
                     });
                 self
             }
@@ -251293,6 +252452,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn unmatched_resolve_behavior<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.unmatched_resolve_behavior = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for unmatched_resolve_behavior: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<UpdateAlertsSourceDataAttributes>
         for super::UpdateAlertsSourceDataAttributes {
@@ -251308,6 +252481,7 @@ pub mod types {
                     alert_template_attributes: value.alert_template_attributes?,
                     alert_urgency_id: value.alert_urgency_id?,
                     attach_owner_groups_to_alerts: value.attach_owner_groups_to_alerts?,
+                    auto_resolve: value.auto_resolve?,
                     deduplicate_alerts_by_key: value.deduplicate_alerts_by_key?,
                     deduplication_key_kind: value.deduplication_key_kind?,
                     deduplication_key_path: value.deduplication_key_path?,
@@ -251319,6 +252493,7 @@ pub mod types {
                     resolution_rule_attributes: value.resolution_rule_attributes?,
                     source_type: value.source_type?,
                     sourceable_attributes: value.sourceable_attributes?,
+                    unmatched_resolve_behavior: value.unmatched_resolve_behavior?,
                 })
             }
         }
@@ -251337,6 +252512,7 @@ pub mod types {
                     attach_owner_groups_to_alerts: Ok(
                         value.attach_owner_groups_to_alerts,
                     ),
+                    auto_resolve: Ok(value.auto_resolve),
                     deduplicate_alerts_by_key: Ok(value.deduplicate_alerts_by_key),
                     deduplication_key_kind: Ok(value.deduplication_key_kind),
                     deduplication_key_path: Ok(value.deduplication_key_path),
@@ -251348,6 +252524,7 @@ pub mod types {
                     resolution_rule_attributes: Ok(value.resolution_rule_attributes),
                     source_type: Ok(value.source_type),
                     sourceable_attributes: Ok(value.sourceable_attributes),
+                    unmatched_resolve_behavior: Ok(value.unmatched_resolve_behavior),
                 }
             }
         }
@@ -277454,6 +278631,7 @@ pub mod types {
             >,
             file_id: ::std::result::Result<::std::string::String, ::std::string::String>,
             include_follow_ups: ::std::result::Result<bool, ::std::string::String>,
+            include_overview: ::std::result::Result<bool, ::std::string::String>,
             include_timeline: ::std::result::Result<bool, ::std::string::String>,
             post_mortem_template_id: ::std::result::Result<
                 ::std::option::Option<::std::string::String>,
@@ -277482,6 +278660,7 @@ pub mod types {
                     content: Ok(Default::default()),
                     file_id: Err("no value supplied for file_id".to_string()),
                     include_follow_ups: Ok(super::defaults::default_bool::<true>()),
+                    include_overview: Ok(super::defaults::default_bool::<true>()),
                     include_timeline: Ok(super::defaults::default_bool::<true>()),
                     post_mortem_template_id: Ok(Default::default()),
                     show_action_items_as_table: Ok(Default::default()),
@@ -277526,6 +278705,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for include_follow_ups: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn include_overview<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<bool>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.include_overview = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for include_overview: {e}"
                         )
                     });
                 self
@@ -277621,6 +278814,7 @@ pub mod types {
                     content: value.content?,
                     file_id: value.file_id?,
                     include_follow_ups: value.include_follow_ups?,
+                    include_overview: value.include_overview?,
                     include_timeline: value.include_timeline?,
                     post_mortem_template_id: value.post_mortem_template_id?,
                     show_action_items_as_table: value.show_action_items_as_table?,
@@ -277637,6 +278831,7 @@ pub mod types {
                     content: Ok(value.content),
                     file_id: Ok(value.file_id),
                     include_follow_ups: Ok(value.include_follow_ups),
+                    include_overview: Ok(value.include_overview),
                     include_timeline: Ok(value.include_timeline),
                     post_mortem_template_id: Ok(value.post_mortem_template_id),
                     show_action_items_as_table: Ok(value.show_action_items_as_table),
@@ -278020,11 +279215,19 @@ pub mod types {
         }
         #[derive(Clone, Debug)]
         pub struct UpdateOnCallRoleDataAttributes {
+            ai_automations_permissions: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
+                ::std::string::String,
+            >,
             ai_connectors_permissions: ::std::result::Result<
                 ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
             ai_investigations_permissions: ::std::result::Result<
+                ::std::vec::Vec<::std::string::String>,
+                ::std::string::String,
+            >,
+            ai_skills_permissions: ::std::result::Result<
                 ::std::vec::Vec<::std::string::String>,
                 ::std::string::String,
             >,
@@ -278148,8 +279351,10 @@ pub mod types {
         impl ::std::default::Default for UpdateOnCallRoleDataAttributes {
             fn default() -> Self {
                 Self {
+                    ai_automations_permissions: Ok(Default::default()),
                     ai_connectors_permissions: Ok(Default::default()),
                     ai_investigations_permissions: Ok(Default::default()),
+                    ai_skills_permissions: Ok(Default::default()),
                     alert_fields_permissions: Ok(Default::default()),
                     alert_groups_permissions: Ok(Default::default()),
                     alert_routing_rules_permissions: Ok(Default::default()),
@@ -278185,6 +279390,20 @@ pub mod types {
             }
         }
         impl UpdateOnCallRoleDataAttributes {
+            pub fn ai_automations_permissions<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.ai_automations_permissions = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for ai_automations_permissions: {e}"
+                        )
+                    });
+                self
+            }
             pub fn ai_connectors_permissions<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
@@ -278209,6 +279428,20 @@ pub mod types {
                     .map_err(|e| {
                         format!(
                             "error converting supplied value for ai_investigations_permissions: {e}"
+                        )
+                    });
+                self
+            }
+            pub fn ai_skills_permissions<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::vec::Vec<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.ai_skills_permissions = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for ai_skills_permissions: {e}"
                         )
                     });
                 self
@@ -278621,8 +279854,10 @@ pub mod types {
                 value: UpdateOnCallRoleDataAttributes,
             ) -> ::std::result::Result<Self, super::error::ConversionError> {
                 Ok(Self {
+                    ai_automations_permissions: value.ai_automations_permissions?,
                     ai_connectors_permissions: value.ai_connectors_permissions?,
                     ai_investigations_permissions: value.ai_investigations_permissions?,
+                    ai_skills_permissions: value.ai_skills_permissions?,
                     alert_fields_permissions: value.alert_fields_permissions?,
                     alert_groups_permissions: value.alert_groups_permissions?,
                     alert_routing_rules_permissions: value
@@ -278662,10 +279897,12 @@ pub mod types {
         for UpdateOnCallRoleDataAttributes {
             fn from(value: super::UpdateOnCallRoleDataAttributes) -> Self {
                 Self {
+                    ai_automations_permissions: Ok(value.ai_automations_permissions),
                     ai_connectors_permissions: Ok(value.ai_connectors_permissions),
                     ai_investigations_permissions: Ok(
                         value.ai_investigations_permissions,
                     ),
+                    ai_skills_permissions: Ok(value.ai_skills_permissions),
                     alert_fields_permissions: Ok(value.alert_fields_permissions),
                     alert_groups_permissions: Ok(value.alert_groups_permissions),
                     alert_routing_rules_permissions: Ok(
@@ -291126,6 +292363,10 @@ pub mod types {
                 >,
                 ::std::string::String,
             >,
+            show_uptime_percentage: ::std::result::Result<
+                ::std::option::Option<bool>,
+                ::std::string::String,
+            >,
             slug: ::std::result::Result<
                 ::std::option::Option<super::UpdateStatusPageDataAttributesSlug>,
                 ::std::string::String,
@@ -291193,6 +292434,7 @@ pub mod types {
                     service_ids: Ok(Default::default()),
                     show_uptime: Ok(Default::default()),
                     show_uptime_last_days: Ok(Default::default()),
+                    show_uptime_percentage: Ok(Default::default()),
                     slug: Ok(Default::default()),
                     success_message: Ok(Default::default()),
                     time_zone: Ok(Default::default()),
@@ -291692,6 +292934,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn show_uptime_percentage<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<bool>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.show_uptime_percentage = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for show_uptime_percentage: {e}"
+                        )
+                    });
+                self
+            }
             pub fn slug<T>(mut self, value: T) -> Self
             where
                 T: ::std::convert::TryInto<
@@ -291828,6 +293084,7 @@ pub mod types {
                     service_ids: value.service_ids?,
                     show_uptime: value.show_uptime?,
                     show_uptime_last_days: value.show_uptime_last_days?,
+                    show_uptime_percentage: value.show_uptime_percentage?,
                     slug: value.slug?,
                     success_message: value.success_message?,
                     time_zone: value.time_zone?,
@@ -291879,6 +293136,7 @@ pub mod types {
                     service_ids: Ok(value.service_ids),
                     show_uptime: Ok(value.show_uptime),
                     show_uptime_last_days: Ok(value.show_uptime_last_days),
+                    show_uptime_percentage: Ok(value.show_uptime_percentage),
                     slug: Ok(value.slug),
                     success_message: Ok(value.success_message),
                     time_zone: Ok(value.time_zone),
@@ -295268,6 +296526,10 @@ pub mod types {
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
             >,
+            user_whatsapp_number_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
         }
         impl ::std::default::Default for UpdateUserNotificationRuleDataAttributes {
             fn default() -> Self {
@@ -295279,6 +296541,7 @@ pub mod types {
                     user_device_id: Ok(Default::default()),
                     user_email_address_id: Ok(Default::default()),
                     user_sms_number_id: Ok(Default::default()),
+                    user_whatsapp_number_id: Ok(Default::default()),
                 }
             }
         }
@@ -295377,6 +296640,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn user_whatsapp_number_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.user_whatsapp_number_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for user_whatsapp_number_id: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<UpdateUserNotificationRuleDataAttributes>
         for super::UpdateUserNotificationRuleDataAttributes {
@@ -295392,6 +296669,7 @@ pub mod types {
                     user_device_id: value.user_device_id?,
                     user_email_address_id: value.user_email_address_id?,
                     user_sms_number_id: value.user_sms_number_id?,
+                    user_whatsapp_number_id: value.user_whatsapp_number_id?,
                 })
             }
         }
@@ -295406,6 +296684,7 @@ pub mod types {
                     user_device_id: Ok(value.user_device_id),
                     user_email_address_id: Ok(value.user_email_address_id),
                     user_sms_number_id: Ok(value.user_sms_number_id),
+                    user_whatsapp_number_id: Ok(value.user_whatsapp_number_id),
                 }
             }
         }
@@ -303574,6 +304853,10 @@ pub mod types {
                 ::std::option::Option<::std::string::String>,
                 ::std::string::String,
             >,
+            user_whatsapp_number_id: ::std::result::Result<
+                ::std::option::Option<::std::string::String>,
+                ::std::string::String,
+            >,
         }
         impl ::std::default::Default for UserNotificationRule {
             fn default() -> Self {
@@ -303589,6 +304872,7 @@ pub mod types {
                     user_email_address_id: Ok(Default::default()),
                     user_id: Ok(Default::default()),
                     user_sms_number_id: Ok(Default::default()),
+                    user_whatsapp_number_id: Ok(Default::default()),
                 }
             }
         }
@@ -303737,6 +305021,20 @@ pub mod types {
                     });
                 self
             }
+            pub fn user_whatsapp_number_id<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<::std::option::Option<::std::string::String>>,
+                T::Error: ::std::fmt::Display,
+            {
+                self.user_whatsapp_number_id = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for user_whatsapp_number_id: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<UserNotificationRule>
         for super::UserNotificationRule {
@@ -303756,6 +305054,7 @@ pub mod types {
                     user_email_address_id: value.user_email_address_id?,
                     user_id: value.user_id?,
                     user_sms_number_id: value.user_sms_number_id?,
+                    user_whatsapp_number_id: value.user_whatsapp_number_id?,
                 })
             }
         }
@@ -303773,6 +305072,7 @@ pub mod types {
                     user_email_address_id: Ok(value.user_email_address_id),
                     user_id: Ok(value.user_id),
                     user_sms_number_id: Ok(value.user_sms_number_id),
+                    user_whatsapp_number_id: Ok(value.user_whatsapp_number_id),
                 }
             }
         }
@@ -304362,6 +305662,10 @@ pub mod types {
                 ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
                 ::std::string::String,
             >,
+            whatsapp_verified_at: ::std::result::Result<
+                ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+                ::std::string::String,
+            >,
         }
         impl ::std::default::Default for UserPhoneNumber {
             fn default() -> Self {
@@ -304373,6 +305677,7 @@ pub mod types {
                     user_id: Ok(Default::default()),
                     verification_attempts_today: Ok(Default::default()),
                     verified_at: Ok(Default::default()),
+                    whatsapp_verified_at: Ok(Default::default()),
                 }
             }
         }
@@ -304465,6 +305770,22 @@ pub mod types {
                     });
                 self
             }
+            pub fn whatsapp_verified_at<T>(mut self, value: T) -> Self
+            where
+                T: ::std::convert::TryInto<
+                    ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+                >,
+                T::Error: ::std::fmt::Display,
+            {
+                self.whatsapp_verified_at = value
+                    .try_into()
+                    .map_err(|e| {
+                        format!(
+                            "error converting supplied value for whatsapp_verified_at: {e}"
+                        )
+                    });
+                self
+            }
         }
         impl ::std::convert::TryFrom<UserPhoneNumber> for super::UserPhoneNumber {
             type Error = super::error::ConversionError;
@@ -304479,6 +305800,7 @@ pub mod types {
                     user_id: value.user_id?,
                     verification_attempts_today: value.verification_attempts_today?,
                     verified_at: value.verified_at?,
+                    whatsapp_verified_at: value.whatsapp_verified_at?,
                 })
             }
         }
@@ -304492,6 +305814,7 @@ pub mod types {
                     user_id: Ok(value.user_id),
                     verification_attempts_today: Ok(value.verification_attempts_today),
                     verified_at: Ok(value.verified_at),
+                    whatsapp_verified_at: Ok(value.whatsapp_verified_at),
                 }
             }
         }
@@ -311198,6 +312521,9 @@ pub mod types {
             "ANY".to_string()
         }
         pub(super) fn action_item_trigger_params_incident_condition_visibility() -> ::std::string::String {
+            "ANY".to_string()
+        }
+        pub(super) fn alert_trigger_params_alert_condition_group_status() -> ::std::string::String {
             "ANY".to_string()
         }
         pub(super) fn alert_trigger_params_alert_condition_label() -> ::std::string::String {
@@ -320793,6 +322119,7 @@ Arguments:
 - `filter_functionalities`: Filter by functionality slugs
 - `filter_functionality_ids`: Filter by functionality IDs (UUIDs)
 - `filter_incident_id`: Filter by incident IDs (UUIDs), comma-separated
+- `filter_is_primary`: Set to false to list additional retrospective documents. Otherwise only primary retrospectives are listed
 - `filter_mitigated_at_gt`
 - `filter_mitigated_at_gte`
 - `filter_mitigated_at_lt`
@@ -320833,6 +322160,7 @@ let response = client.list_incident_post_mortems()
     .filter_functionalities(filter_functionalities)
     .filter_functionality_ids(filter_functionality_ids)
     .filter_incident_id(filter_incident_id)
+    .filter_is_primary(filter_is_primary)
     .filter_mitigated_at_gt(filter_mitigated_at_gt)
     .filter_mitigated_at_gte(filter_mitigated_at_gte)
     .filter_mitigated_at_lt(filter_mitigated_at_lt)
@@ -320883,7 +322211,7 @@ let response = client.list_incident_postmortem()
     }
     /**Update an incident retrospective
 
-Update a specific incident retrospective by id. The body may be written as `content` (or its alias `smart_content`) and is sanitized to the tags the retrospective editor supports. When no `title` is sent and the body opens with an `<h1>`, that heading becomes the retrospective title, matching the editor. Once a retrospective has been opened in the collaborative editor that editor owns the body, and body writes are rejected with a 409.
+Update a specific incident retrospective by id. The body may be written as `content` (or its alias `smart_content`) and is sanitized to the tags the retrospective editor supports. When no `title` is sent and the body opens with an `<h1>`, that heading becomes the retrospective title, matching the editor. Once a retrospective has been opened in the collaborative editor that editor owns the body, and body writes are rejected with a 409. An additional retrospective document (`is_primary` is false) keeps its title when only the body is sent, and `started_at`, `mitigated_at` and `resolved_at` are ignored because they belong to the incident. `is_primary` and `incident_id` are read-only. When a request sends one of these ignored attributes, or a setting the caller's role cannot change, the other attributes are still applied and the `X-API-Warn` response header names each ignored attribute.
 
 Sends a `PUT` request to `/v1/post_mortems/{id}`
 
@@ -323025,6 +324353,35 @@ let response = client.create_status_page_component()
         &self,
     ) -> builder::CreateStatusPageComponent<'_> {
         builder::CreateStatusPageComponent::new(self)
+    }
+    /**List status page subscribers
+
+List the subscribers of a status page with the components and component groups each one follows
+
+Sends a `GET` request to `/v1/status-pages/{status_page_id}/subscribers`
+
+Arguments:
+- `status_page_id`
+- `filter_component_id`: Only subscribers notified about this component: those who selected it or its group, and page-wide subscribers who follow all components
+- `filter_email`: Full email address, matched ignoring case and surrounding spaces
+- `filter_phone`: Full phone number, matched ignoring formatting. Numbers without a country code are read as US numbers.
+- `page_number`
+- `page_size`
+```ignore
+let response = client.list_status_page_subscribers()
+    .status_page_id(status_page_id)
+    .filter_component_id(filter_component_id)
+    .filter_email(filter_email)
+    .filter_phone(filter_phone)
+    .page_number(page_number)
+    .page_size(page_size)
+    .send()
+    .await;
+```*/
+    pub fn list_status_page_subscribers(
+        &self,
+    ) -> builder::ListStatusPageSubscribers<'_> {
+        builder::ListStatusPageSubscribers::new(self)
     }
     /**Lists the teams with access to a status page
 
@@ -379967,6 +381324,7 @@ pub mod builder {
         filter_functionalities: Result<Option<::std::string::String>, String>,
         filter_functionality_ids: Result<Option<::std::string::String>, String>,
         filter_incident_id: Result<Option<::std::string::String>, String>,
+        filter_is_primary: Result<Option<bool>, String>,
         filter_mitigated_at_gt: Result<Option<::std::string::String>, String>,
         filter_mitigated_at_gte: Result<Option<::std::string::String>, String>,
         filter_mitigated_at_lt: Result<Option<::std::string::String>, String>,
@@ -380010,6 +381368,7 @@ pub mod builder {
                 filter_functionalities: Ok(None),
                 filter_functionality_ids: Ok(None),
                 filter_incident_id: Ok(None),
+                filter_is_primary: Ok(None),
                 filter_mitigated_at_gt: Ok(None),
                 filter_mitigated_at_gte: Ok(None),
                 filter_mitigated_at_lt: Ok(None),
@@ -380179,6 +381538,18 @@ pub mod builder {
                 .map_err(|_| {
                     "conversion to `:: std :: string :: String` for filter_incident_id failed"
                         .to_string()
+                });
+            self
+        }
+        pub fn filter_is_primary<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<bool>,
+        {
+            self.filter_is_primary = value
+                .try_into()
+                .map(Some)
+                .map_err(|_| {
+                    "conversion to `bool` for filter_is_primary failed".to_string()
                 });
             self
         }
@@ -380543,6 +381914,7 @@ pub mod builder {
                 filter_functionalities,
                 filter_functionality_ids,
                 filter_incident_id,
+                filter_is_primary,
                 filter_mitigated_at_gt,
                 filter_mitigated_at_gte,
                 filter_mitigated_at_lt,
@@ -380590,6 +381962,7 @@ pub mod builder {
             let filter_functionality_ids = filter_functionality_ids
                 .map_err(Error::InvalidRequest)?;
             let filter_incident_id = filter_incident_id.map_err(Error::InvalidRequest)?;
+            let filter_is_primary = filter_is_primary.map_err(Error::InvalidRequest)?;
             let filter_mitigated_at_gt = filter_mitigated_at_gt
                 .map_err(Error::InvalidRequest)?;
             let filter_mitigated_at_gte = filter_mitigated_at_gte
@@ -380670,6 +382043,7 @@ pub mod builder {
                     ),
                 )
                 .query(&QueryParam::new("filter[incident_id]", &filter_incident_id))
+                .query(&QueryParam::new("filter[is_primary]", &filter_is_primary))
                 .query(
                     &QueryParam::new("filter[mitigated_at][gt]", &filter_mitigated_at_gt),
                 )
@@ -394166,6 +395540,162 @@ pub mod builder {
             let response = result?;
             match response.status().as_u16() {
                 201u16 => ResponseValue::from_response(response).await,
+                _ => Err(Error::UnexpectedResponse(response)),
+            }
+        }
+    }
+    /**Builder for [`Client::list_status_page_subscribers`]
+
+[`Client::list_status_page_subscribers`]: super::Client::list_status_page_subscribers*/
+    #[derive(Debug, Clone)]
+    pub struct ListStatusPageSubscribers<'a> {
+        client: &'a super::Client,
+        status_page_id: Result<::std::string::String, String>,
+        filter_component_id: Result<Option<::std::string::String>, String>,
+        filter_email: Result<Option<::std::string::String>, String>,
+        filter_phone: Result<Option<::std::string::String>, String>,
+        page_number: Result<Option<i64>, String>,
+        page_size: Result<Option<i64>, String>,
+    }
+    impl<'a> ListStatusPageSubscribers<'a> {
+        pub fn new(client: &'a super::Client) -> Self {
+            Self {
+                client: client,
+                status_page_id: Err("status_page_id was not initialized".to_string()),
+                filter_component_id: Ok(None),
+                filter_email: Ok(None),
+                filter_phone: Ok(None),
+                page_number: Ok(None),
+                page_size: Ok(None),
+            }
+        }
+        pub fn status_page_id<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<::std::string::String>,
+        {
+            self.status_page_id = value
+                .try_into()
+                .map_err(|_| {
+                    "conversion to `:: std :: string :: String` for status_page_id failed"
+                        .to_string()
+                });
+            self
+        }
+        pub fn filter_component_id<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<::std::string::String>,
+        {
+            self.filter_component_id = value
+                .try_into()
+                .map(Some)
+                .map_err(|_| {
+                    "conversion to `:: std :: string :: String` for filter_component_id failed"
+                        .to_string()
+                });
+            self
+        }
+        pub fn filter_email<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<::std::string::String>,
+        {
+            self.filter_email = value
+                .try_into()
+                .map(Some)
+                .map_err(|_| {
+                    "conversion to `:: std :: string :: String` for filter_email failed"
+                        .to_string()
+                });
+            self
+        }
+        pub fn filter_phone<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<::std::string::String>,
+        {
+            self.filter_phone = value
+                .try_into()
+                .map(Some)
+                .map_err(|_| {
+                    "conversion to `:: std :: string :: String` for filter_phone failed"
+                        .to_string()
+                });
+            self
+        }
+        pub fn page_number<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<i64>,
+        {
+            self.page_number = value
+                .try_into()
+                .map(Some)
+                .map_err(|_| "conversion to `i64` for page_number failed".to_string());
+            self
+        }
+        pub fn page_size<V>(mut self, value: V) -> Self
+        where
+            V: std::convert::TryInto<i64>,
+        {
+            self.page_size = value
+                .try_into()
+                .map(Some)
+                .map_err(|_| "conversion to `i64` for page_size failed".to_string());
+            self
+        }
+        ///Sends a `GET` request to `/v1/status-pages/{status_page_id}/subscribers`
+        pub async fn send(
+            self,
+        ) -> Result<ResponseValue<types::StatusPageSubscriberList>, Error<()>> {
+            let Self {
+                client,
+                status_page_id,
+                filter_component_id,
+                filter_email,
+                filter_phone,
+                page_number,
+                page_size,
+            } = self;
+            let status_page_id = status_page_id.map_err(Error::InvalidRequest)?;
+            let filter_component_id = filter_component_id
+                .map_err(Error::InvalidRequest)?;
+            let filter_email = filter_email.map_err(Error::InvalidRequest)?;
+            let filter_phone = filter_phone.map_err(Error::InvalidRequest)?;
+            let page_number = page_number.map_err(Error::InvalidRequest)?;
+            let page_size = page_size.map_err(Error::InvalidRequest)?;
+            let url = format!(
+                "{}/v1/status-pages/{}/subscribers", client.baseurl, encode_path(&
+                status_page_id.to_string()),
+            );
+            let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+            header_map
+                .append(
+                    ::reqwest::header::HeaderName::from_static("api-version"),
+                    ::reqwest::header::HeaderValue::from_static(
+                        super::Client::api_version(),
+                    ),
+                );
+            #[allow(unused_mut)]
+            let mut request = client
+                .client
+                .get(url)
+                .header(
+                    ::reqwest::header::ACCEPT,
+                    ::reqwest::header::HeaderValue::from_static("application/json"),
+                )
+                .query(&QueryParam::new("filter[component_id]", &filter_component_id))
+                .query(&QueryParam::new("filter[email]", &filter_email))
+                .query(&QueryParam::new("filter[phone]", &filter_phone))
+                .query(&QueryParam::new("page[number]", &page_number))
+                .query(&QueryParam::new("page[size]", &page_size))
+                .headers(header_map)
+                .build()?;
+            let info = OperationInfo {
+                operation_id: "list_status_page_subscribers",
+            };
+            client.pre(&mut request, &info).await?;
+            let result = client.exec(request, &info).await;
+            client.post(&result, &info).await?;
+            let response = result?;
+            match response.status().as_u16() {
+                200u16 => ResponseValue::from_response(response).await,
                 _ => Err(Error::UnexpectedResponse(response)),
             }
         }

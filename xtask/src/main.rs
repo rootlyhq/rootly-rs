@@ -154,6 +154,39 @@ fn simplify_if_path_param(param: &mut serde_json::Value) {
     }
 }
 
+/// Drop query parameters using `style: deepObject` (e.g.
+/// `filter[alert_fields][region]=...`). Progenitor rejects the whole spec on
+/// them, so these filters are not available through the generated client.
+fn strip_deep_object_params(spec: &mut serde_json::Value) {
+    let paths = match spec.get_mut("paths") {
+        Some(serde_json::Value::Object(p)) => p,
+        _ => return,
+    };
+
+    let is_deep_object =
+        |p: &serde_json::Value| p.get("style").and_then(|s| s.as_str()) == Some("deepObject");
+
+    for (_path, methods) in paths.iter_mut() {
+        let methods = match methods.as_object_mut() {
+            Some(m) => m,
+            None => continue,
+        };
+
+        if let Some(serde_json::Value::Array(params)) = methods.get_mut("parameters") {
+            params.retain(|p| !is_deep_object(p));
+        }
+
+        for method in &["get", "post", "put", "patch", "delete"] {
+            if let Some(serde_json::Value::Array(params)) = methods
+                .get_mut(*method)
+                .and_then(|op| op.get_mut("parameters"))
+            {
+                params.retain(|p| !is_deep_object(p));
+            }
+        }
+    }
+}
+
 /// Progenitor requires every operation to have an ID, but the upstream spec
 /// occasionally omits one. Generate a stable ID from the HTTP method and path.
 fn add_missing_operation_ids(spec: &mut serde_json::Value) {
@@ -213,6 +246,7 @@ fn main() {
     strip_error_responses(&mut spec_value);
     strip_nullable_defaults(&mut spec_value);
     simplify_path_params(&mut spec_value);
+    strip_deep_object_params(&mut spec_value);
     add_missing_operation_ids(&mut spec_value);
 
     let spec: openapiv3::OpenAPI =
